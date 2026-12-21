@@ -1,0 +1,32 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+.env
+.env.*
+*.log
+
+# Local user data & browser storage (never commit personal health records)
+data/patient_archive.db
+data/patient_archive.db-wal
+data/patient_archive.db-shm
+data/telemetry.jsonl
+data/webview_storage/
+data/bgm_personal_archive.json
+data/meals_personal_archive.json
+
+# Packaging & build artifacts (upload compiled zip to GitHub Releases instead)
+build_desktop/
+dist/
+*.spec
+*.exe
+*.zip
+
+# Local eval outputs & editor noise
+eval_suite/family_quality_report.json
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

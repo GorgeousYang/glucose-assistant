@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>血糖小助手</title>
+  <link rel="stylesheet" href="/styles.css?v=20261220g" />
+  <script src="/vendor/echarts.min.js" defer></script>
+  <script src="/app.js?v=20261220g" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="control-rail" aria-label="配置">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h4l3-7 4 14 3-7h4" />
+          </svg>
+        </div>
+        <div class="brand-name">血糖小助手</div>
+      </div>
+
+      <section class="rail-section">
+        <label class="field-label" for="datasetSelect">成员</label>
+        <select id="datasetSelect" class="field-select"></select>
+
+        <details class="upload-disclosure">
+          <summary>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>导入</span>
+          </summary>
+          <form id="uploadForm" class="upload-form">
+            <input type="text" id="uploadPersonInput" name="person_name" list="personNameList" class="field-input" placeholder="输入或选择人名" autocomplete="off" required />
+            <datalist id="personNameList"></datalist>
+            <input type="file" id="uploadDataFile" name="data_file" accept=".xlsx,.csv" required />
+            <div id="uploadPreviewBox" class="upload-preview hidden"></div>
+            <button type="submit" id="uploadSubmitBtn" class="btn btn-secondary btn-full">确认导入</button>
+            <div id="uploadStatus" class="field-hint"></div>
+          </form>
+        </details>
+
+        <div id="railBatchesBox" class="rail-batches hidden">
+          <div class="rail-batches-head">
+            <span class="field-label">已导入文件</span>
+            <span id="railBatchesCount" class="inline-meta"></span>
+          </div>
+          <div id="railBatchesList" class="rail-batches-list"></div>
+        </div>
+      </section>
+
+      <section class="rail-section">
+        <div class="field-label">靶目标</div>
+        <div class="segmented-vertical" role="radiogroup" aria-label="靶目标">
+          <button type="button" class="seg-btn active" data-profile="adult_standard" aria-checked="true">
+            <span class="seg-title">标准成人</span>
+          </button>
+          <button type="button" class="seg-btn" data-profile="older_high_risk" aria-checked="false">
+            <span class="seg-title">老年 / 高风险</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="rail-section">
+        <details class="api-disclosure">
+          <summary>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>设置</span>
+            <span id="llmModePill" class="mode-tag warn">未配置</span>
+          </summary>
+          <div class="api-fields">
+            <label class="field-label" for="apiKeyInput">接口密钥 (API Key)</label>
+            <input type="password" id="apiKeyInput" class="field-input" placeholder="必填，填入 DeepSeek 等 API Key" autocomplete="off" />
+            <label class="field-label" for="baseUrlInput">接口地址</label>
+            <input type="text" id="baseUrlInput" class="field-input" value="https://api.deepseek.com/v1" />
+            <label class="field-label" for="modelInput">模型</label>
+            <input type="text" id="modelInput" class="field-input" value="deepseek-flash" />
+
+            <div class="rail-divider"></div>
+            <button type="button" id="deletePersonBtn" class="btn btn-danger-outline btn-full">删除当前成员</button>
+          </div>
+        </details>
+      </section>
+
+      <footer class="rail-footer">
+        <div class="compliance-note">非医疗诊断</div>
+      </footer>
+    </aside>
+
+    <main class="workspace">
+      <header class="workspace-header">
+        <nav class="nav-tabs" role="tablist" aria-label="视图">
+          <button type="button" class="nav-tab active" role="tab" data-tab="qc" aria-selected="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>概览</span>
+          </button>
+          <button type="button" class="nav-tab" role="tab" data-tab="brief" aria-selected="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>简报</span>
+          </button>
+          <button type="button" class="nav-tab" role="tab" data-tab="qa" aria-selected="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>问答</span>
+          </button>
+          <button type="button" class="nav-tab" role="tab" data-tab="meals" aria-selected="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+            <span>饮食</span>
+          </button>
+        </nav>
+        <div id="datasetMetaStrip" class="meta-strip"></div>
+      </header>
+
+      <div id="criticalBanner" class="critical-banner hidden" role="alert"></div>
+
+      <!-- TAB 1: Overview -->
+      <section id="panel-qc" class="tab-panel active" role="tabpanel">
+        <div id="emptyProfileState" class="surface-block hidden">
+          <div class="empty-table">当前成员暂无数据，请在左侧「导入」上传表格。</div>
+        </div>
+        <div id="qcContentWrap" class="qc-content-wrap">
+        <div id="overviewPrintHeader" class="overview-print-header"></div>
+        <div id="globalTimeBar" class="global-time-bar">
+          <div id="windowSizeGroup" class="inline-seg" role="radiogroup" aria-label="统计周期">
+            <button type="button" class="inline-seg-btn" data-window-size="1" aria-checked="false">1天</button>
+            <button type="button" class="inline-seg-btn" data-window-size="3" aria-checked="false">3天</button>
+            <button type="button" class="inline-seg-btn active" data-window-size="7" aria-checked="true">7天</button>
+            <button type="button" class="inline-seg-btn" data-window-size="14" aria-checked="false">14天</button>
+            <button type="button" class="inline-seg-btn" data-window-size="all" aria-checked="false">全部</button>
+          </div>
+          <div class="time-nav-right">
+            <div class="time-stepper">
+              <button type="button" id="timePrevBtn" class="pager-btn" aria-label="上一周期" title="上一周期">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <button type="button" id="timePickerTrigger" class="date-trigger-btn" aria-expanded="false" aria-haspopup="dialog">
+                <span id="timeRangeLabel">加载中…</span>
+              </button>
+              <button type="button" id="timeNextBtn" class="pager-btn" aria-label="下一周期" title="下一周期">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+              <div id="timePickerPopover" class="date-popover hidden" role="dialog" aria-label="选择日期范围">
+                <div id="timeSegmentsSection" class="date-popover-seg hidden">
+                  <span class="date-popover-label">佩戴段</span>
+                  <div id="timeSegmentsList" class="segment-pill-list"></div>
+                </div>
+                <div class="date-popover-row">
+                  <span class="date-popover-label">看某天</span>
+                  <select id="timeDaySelect" class="field-select compact-select" aria-label="选择单日"></select>
+                </div>
+                <div class="date-popover-row">
+                  <span class="date-popover-label">自选区间</span>
+                  <div class="date-span-inputs">
+                    <input type="date" id="timeStartInput" class="field-input compact-date" aria-label="开始日期" />
+                    <span class="inline-meta">至</span>
+                    <input type="date" id="timeEndInput" class="field-input compact-date" aria-label="结束日期" />
+                  </div>
+                </div>
+                <div class="date-popover-actions">
+                  <button type="button" id="timeApplyBtn" class="btn btn-primary btn-sm">确定</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" id="jumpLatestBtn" class="btn-link-accent hidden">回到最新</button>
+            <button type="button" id="exportOverviewPdfBtn" class="btn btn-secondary btn-sm nowrap">导出 PDF</button>
+          </div>
+        </div>
+        <div id="clinicalSummaryBar" class="clinical-summary-bar"></div>
+
+        <details id="compareDrawer" class="compare-drawer" open>
+          <summary class="compare-summary">
+            <span class="compare-label">周期对比</span>
+            <span id="compareSummaryMeta" class="inline-meta"></span>
+          </summary>
+          <div class="compare-body">
+            <div class="compare-controls">
+              <label class="compare-field">
+                <span class="compare-tag">时长</span>
+                <select id="compareDaysSelect" class="field-select compact-select">
+                  <option value="1">1天</option>
+                  <option value="3">3天</option>
+                  <option value="7" selected>7天</option>
+                  <option value="14">14天</option>
+                  <option value="custom">自定义</option>
+                </select>
+                <input type="number" id="compareCustomDays" class="field-input compact-days hidden" min="1" max="90" value="7" aria-label="自定义天数" />
+              </label>
+              <label class="compare-field">
+                <span class="compare-tag">时段 A</span>
+                <input type="date" id="compareAStart" class="field-input compact-date" aria-label="时段A起始日" />
+                <span id="compareAEndLabel" class="compare-end-span"></span>
+              </label>
+              <label class="compare-field">
+                <span class="compare-tag">时段 B</span>
+                <input type="date" id="compareBStart" class="field-input compact-date" aria-label="时段B起始日" />
+                <span id="compareBEndLabel" class="compare-end-span"></span>
+              </label>
+              <label class="compare-overlay-toggle">
+                <input type="checkbox" id="compareOverlayAgp" />
+                <span>叠加到24小时规律图</span>
+              </label>
+            </div>
+            <div id="compareDeltaWrap" class="compare-delta-wrap"></div>
+          </div>
+        </details>
+
+        <div id="illusionCallout" class="callout callout-warning hidden">
+          <svg class="callout-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <div id="illusionText" class="callout-body"></div>
+        </div>
+
+        <div class="surface-block">
+          <div class="block-head chart-toolbar">
+            <div class="head-left">
+              <div class="inline-seg" role="radiogroup" aria-label="图表视图">
+                <button type="button" class="inline-seg-btn active" data-chart-mode="series" aria-checked="true">血糖曲线</button>
+                <button type="button" class="inline-seg-btn" data-chart-mode="agp" aria-checked="false">24小时规律</button>
+                <button type="button" class="inline-seg-btn" data-chart-mode="daily" aria-checked="false">每日小图</button>
+              </div>
+            </div>
+            <div class="head-right">
+              <button type="button" id="resetChartViewBtn" class="btn btn-secondary btn-sm hidden">还原视野</button>
+              <button type="button" id="qcArtifactBtn" class="artifact-toggle-btn" aria-pressed="false">剔除伪影</button>
+            </div>
+          </div>
+          <div id="agpNoteBar" class="chart-note-bar hidden"></div>
+          <div id="cgmChart" class="chart-host"></div>
+          <div id="dailyOverviewGrid" class="daily-grid hidden"></div>
+        </div>
+
+        <div class="split-grid">
+          <div class="surface-block">
+            <div class="block-head">
+              <h2 class="block-title">偏低</h2>
+            </div>
+            <div id="lowTableWrap" class="table-wrap"></div>
+          </div>
+
+          <div class="surface-block">
+            <div class="block-head">
+              <h2 class="block-title">偏高</h2>
+            </div>
+            <div id="highTableWrap" class="table-wrap"></div>
+          </div>
+        </div>
+
+        <div id="confirmedPatternsBlock" class="surface-block hidden">
+          <div class="block-head">
+            <h2 class="block-title">规律</h2>
+          </div>
+          <div id="confirmedPatternsGrid" class="inv-grid"></div>
+        </div>
+
+        <details id="bgmDrawer" class="quiet-drawer bgm-drawer" open>
+          <summary>
+            <span>指尖血</span>
+            <span id="bgmSummaryMeta" class="inline-meta"></span>
+          </summary>
+          <div class="drawer-body">
+            <form id="bgmForm" class="bgm-form">
+              <input type="text" id="bgmTimeInput" class="field-input" placeholder="YYYY-MM-DD HH:MM" required />
+              <select id="bgmTagInput" class="field-select">
+                <option value="空腹">空腹</option>
+                <option value="餐前">餐前</option>
+                <option value="餐后2h">餐后2h</option>
+                <option value="睡前">睡前</option>
+                <option value="随机">随机</option>
+              </select>
+              <input type="number" step="0.1" min="1.0" max="33.3" id="bgmValInput" class="field-input" placeholder="mmol/L" required />
+              <button type="submit" id="bgmSubmitBtn" class="btn btn-secondary nowrap">添加</button>
+            </form>
+            <div id="bgmFormStatus" class="field-hint"></div>
+            <div id="bgmTableWrap" class="table-wrap"></div>
+          </div>
+        </details>
+
+        <details id="qcExtraDrawer" class="quiet-drawer qc-extra-drawer" open>
+          <summary>
+            <span>质控与排查</span>
+            <span id="qcExtraSummary" class="inline-meta"></span>
+          </summary>
+          <div class="drawer-body">
+            <div id="qcExtraMetaBar" class="quiet-meta-bar" style="margin-bottom:12px;"></div>
+            <div class="drawer-subhead">
+              <span class="field-label">统计排查</span>
+              <button type="button" id="runSkepticBtn" class="btn btn-secondary btn-sm">复核</button>
+            </div>
+            <div id="investigationsGrid" class="inv-grid"></div>
+          </div>
+        </details>
+        </div>
+      </section>
+
+      <!-- TAB 2: Brief -->
+      <section id="panel-brief" class="tab-panel" role="tabpanel">
+        <div class="brief-toolbar">
+          <div class="inline-seg" role="radiogroup" aria-label="视角">
+            <button type="button" class="inline-seg-btn active" data-brief-view="doctor" aria-checked="true">医生版</button>
+            <button type="button" class="inline-seg-btn" data-brief-view="family" aria-checked="false">家属版</button>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="printBriefBtn" class="btn btn-secondary">打印</button>
+            <button type="button" id="exportBriefBtn" class="btn btn-secondary">导出</button>
+            <button type="button" id="refreshBriefBtn" class="btn btn-primary">刷新</button>
+          </div>
+        </div>
+
+        <details id="visitNotesDrawer" class="quiet-drawer" style="max-width:76ch;" open>
+          <summary>
+            <span>拟讨论事项</span>
+            <span id="visitNotesMeta" class="inline-meta">未填写</span>
+          </summary>
+          <div class="drawer-body">
+            <textarea id="visitNotesInput" class="field-input notes-textarea" rows="3" placeholder="每行一条（最多 3 条）；留空时医生版不自动编造问题"></textarea>
+            <div class="notes-actions">
+              <button type="button" id="saveVisitNotesBtn" class="btn btn-secondary btn-sm">应用到简报</button>
+              <button type="button" id="clearVisitNotesBtn" class="btn-link-danger">清空</button>
+            </div>
+          </div>
+        </details>
+
+        <article id="briefDocument" class="clinical-sheet">
+          <div class="skeleton-line w-60"></div>
+          <div class="skeleton-line w-90"></div>
+          <div class="skeleton-line w-75"></div>
+        </article>
+      </section>
+
+      <!-- TAB 3: Q&A -->
+      <section id="panel-qa" class="tab-panel" role="tabpanel">
+        <div class="qa-layout">
+          <details id="personNotesDrawer" class="quiet-drawer" open>
+            <summary>
+              <span>个人备注</span>
+              <span id="personNotesCount" class="inline-meta"></span>
+            </summary>
+            <div class="drawer-body person-notes-body">
+              <div id="personNotesList" class="person-notes-list"></div>
+              <form id="personNoteForm" class="person-note-form">
+                <input type="text" id="personNoteInput" class="field-input" placeholder="如：吃面条易升糖、医生叮嘱…" maxlength="200" autocomplete="off" />
+                <button type="submit" class="btn btn-secondary btn-sm nowrap">添加</button>
+              </form>
+            </div>
+          </details>
+
+          <div class="prompt-row">
+            <div id="qaPromptBar" class="prompt-bar" aria-label="快捷问题"></div>
+            <button type="button" id="clearChatBtn" class="btn btn-secondary btn-sm nowrap">清空</button>
+          </div>
+
+          <div id="chatFeed" class="chat-feed"></div>
+
+          <form id="chatForm" class="chat-composer">
+            <input type="text" id="chatInput" class="chat-input" placeholder="问日期、时段、异常或饮食..." autocomplete="off" />
+            <button type="submit" id="chatSendBtn" class="btn btn-primary">发送</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 4: Meals -->
+      <section id="panel-meals" class="tab-panel" role="tabpanel">
+        <div class="surface-block">
+          <div class="block-head">
+            <h2 class="block-title">记餐</h2>
+            <details id="mealQuickDrawer" class="inline-disclosure">
+              <summary>示例</summary>
+              <div class="meal-quick-inline">
+                <button type="button" class="chip-btn meal-quick-btn" data-ts="2026-11-19 13:15" data-txt="午饭两碗白米饭加炒菜">11-19 午</button>
+                <button type="button" class="chip-btn meal-quick-btn" data-ts="2026-11-25 20:50" data-txt="晚饭加夜宵吃了一碗面条和红烧肉">11-25 晚</button>
+                <button type="button" class="chip-btn meal-quick-btn" data-ts="2026-11-21 12:10" data-txt="午饭杂粮饭、清蒸鱼和西兰花">11-21 午</button>
+              </div>
+            </details>
+          </div>
+          <form id="mealForm" class="meal-form">
+            <input type="text" id="mealTimeInput" class="field-input meal-time-input" placeholder="YYYY-MM-DD HH:MM" required />
+            <input type="text" id="mealTextInput" class="field-input meal-text-input" placeholder="吃了什么（如：米饭、红烧肉、青菜）" required />
+            <button type="submit" id="mealSubmitBtn" class="btn btn-primary nowrap">记录</button>
+          </form>
+          <div id="mealFormStatus" class="field-hint"></div>
+        </div>
+
+        <div class="surface-block">
+          <div class="block-head">
+            <h2 class="block-title">餐后 2 小时</h2>
+            <span id="mealCountMeta" class="inline-meta"></span>
+          </div>
+          <div id="mealRecordsWrap" class="table-wrap"></div>
+        </div>
+
+        <div class="split-grid">
+          <div class="surface-block">
+            <div class="block-head">
+              <h2 class="block-title">按主食</h2>
+            </div>
+            <div id="mealByCategoryWrap" class="table-wrap"></div>
+          </div>
+
+          <div class="surface-block">
+            <div class="block-head">
+              <h2 class="block-title">按餐次</h2>
+            </div>
+            <div id="mealByTypeWrap" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

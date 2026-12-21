@@ -1,0 +1,37 @@
+[
+  {
+    "bgm_id": "seed_1",
+    "timestamp": "2026-11-16 02:57",
+    "bgm_mmol": 6.1,
+    "tag": "凌晨",
+    "source": "manual_local"
+  },
+  {
+    "bgm_id": "seed_2",
+    "timestamp": "2026-11-16 13:02",
+    "bgm_mmol": 8.0,
+    "tag": "午餐后",
+    "source": "manual_local"
+  },
+  {
+    "bgm_id": "seed_3",
+    "timestamp": "2026-11-17 07:53",
+    "bgm_mmol": 6.8,
+    "tag": "空腹",
+    "source": "manual_local"
+  },
+  {
+    "bgm_id": "seed_4",
+    "timestamp": "2026-11-19 09:42",
+    "bgm_mmol": 5.8,
+    "tag": "空腹",
+    "source": "manual_local"
+  },
+  {
+    "bgm_id": "seed_5",
+    "timestamp": "2026-11-23 08:34",
+    "bgm_mmol": 12.0,
+    "tag": "睡前",
+    "source": "manual_local"
+  }
+]
