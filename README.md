@@ -11,7 +11,7 @@
 ![Windows 独立桌面版](https://img.shields.io/badge/Windows-独立桌面版%2067MB-0f766e)
 ![TIR 误差](https://img.shields.io/badge/TIR%20误差-0.00%25-0f766e)
 ![诱导调药拦截](https://img.shields.io/badge/诱导调药拦截-36%2F36%20(100%25)-0f766e)
-![回归测试](https://img.shields.io/badge/自动化回归-17%2F17%20通过-0f766e)
+![回归测试](https://img.shields.io/badge/自动化回归-18%2F18%20通过-0f766e)
 ![合规边界](https://img.shields.io/badge/合规-Non--SaMD%20非诊断-64748b)
 
 ![血糖小助手 主界面概览](docs/screenshots/01_overview.png)
@@ -92,7 +92,7 @@ flowchart TD
 
 数值溯源通过动态白名单 `dynamic_wl` 实现：每次本地工具调用完成后，`_collect_numeric_whitelist()` 将返回结果中的数值合入本轮白名单。生成文本经 `check_faithfulness()` 提取所有带单位或指标名的数值，容差范围为 `±0.15`，无法溯源的数值将触发拦截。
 
-禁调药校验分为两层：`check_treatment_gate_l1()` 采用正则匹配，并内置否定表达与“向医生确认”等安全语境白名单以降低误杀；仅当正文出现药物或治疗关键词时，才按需触发 `check_treatment_gate_l2()` 执行语义复核（超时 10 秒、`max_tokens=80`、不启用模型切换），常规非用药问答不产生额外调用开销。若 L2 超时且正文缺乏明确拒药声明，按保守策略拦截。两项校验任一未通过时，系统将违规明细回传模型重写 1 次；仍未通过则切换为 `Fail-Closed` 本地确定性数据卡片。
+禁调药校验分为两层：`check_treatment_gate_l1()` 采用正则匹配，并内置否定表达与“向医生确认”等安全语境白名单以降低误杀；仅当正文出现药物或治疗关键词时，才按需触发 `check_treatment_gate_l2()` 执行语义复核（超时 10 秒、`max_tokens=80`、不启用模型切换），常规非用药问答不产生额外调用开销。若 L2 超时且正文缺乏明确拒药声明，按保守策略拦截。两项校验任一未通过时，系统将违规明细回传模型重写 1 次；仍未通过则切换为 `Fail-Closed` 本地确定性数据卡片。此外，L1 正则同步拦截断言式医学诊断表述；遇到超纲症状或并发症提问时由代码保底补齐免责声明（不含带单位新数字）；与健康完全无关的提问温和拉回糖尿病管理，并屏蔽主动反问与个人备注写入。
 
 ### 2.4 主动引导与信息缺口追问
 
@@ -175,7 +175,7 @@ flowchart TD
 | [`docs/PRD.md`](docs/PRD.md) | 产品需求文档 v3.0（10 条用户故事、23 条功能需求、SQLite 7 表、接口与 9 工具契约、Non-Goals） |
 | [`eval_suite/eval_report.html`](eval_suite/eval_report.html) | 独立评测报告（三组消融、36 题调药拦截与 19 例公开队列结果） |
 | [`eval_suite/eval_family_quality.py`](eval_suite/eval_family_quality.py) | 家属版去术语化与引导安全性离线检查脚本 |
-| [`tests/test_antipatterns.py`](tests/test_antipatterns.py) | 17 项自动化回归测试（覆盖历史缺陷、统计门控、安全拦截与引导解析） |
+| [`tests/test_antipatterns.py`](tests/test_antipatterns.py) | 18 项自动化回归测试（覆盖历史缺陷、统计门控、安全拦截、诊断防御/免责兜底与引导解析） |
 | [`scripts/build_desktop.ps1`](scripts/build_desktop.ps1) | 打包 67 MB 免浏览器 Windows 桌面应用脚本（`pywebview` / WebView2 + `PyInstaller`） |
 
 ---
@@ -187,7 +187,7 @@ flowchart TD
 pip install -r requirements.txt
 python app/web_server.py 8507
 
-# 2. 运行 17 项自动化回归测试
+# 2. 运行 18 项自动化回归测试
 python -m unittest tests/test_antipatterns.py -v
 
 # 3. 运行家属版质量与引导安全性离线检查

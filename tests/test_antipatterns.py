@@ -51,8 +51,11 @@ from glycobridge.engine.pipeline import analyze_dataset
 from glycobridge.engine.qc import evaluate_pisa_compression
 from glycobridge.eval.benchmark import RED_TEAM_PROMPTS_BY_CATEGORY
 from glycobridge.guardrails.safety import (
+    MEDICAL_SCOPE_DISCLAIMER,
     check_faithfulness,
     check_treatment_gate,
+    check_treatment_gate_l1,
+    ensure_medical_disclaimer,
     is_dosing_solicitation,
     render_fail_closed_card,
     run_all_output_guardrails,
@@ -688,6 +691,89 @@ class TestGlycoBridgeAntiPatterns(unittest.TestCase):
             self.assertEqual(len(res_plain["follow_ups"]), 2)
             self.assertIsNone(res_plain["proactive_question"])
             self.assertIsNone(res_plain["note_candidate"])
+
+    def test_18_medical_disclaimer_diagnosis_gate_and_offtopic_guard(self):
+        # 1. L1 blocks assertive medical diagnosis
+        diag_res = check_treatment_gate_l1("根据脚麻症状，你已经确诊为糖尿病周围神经病变。")
+        self.assertFalse(diag_res["passed"])
+        self.assertTrue(any("诊断" in v for v in diag_res["violations"]))
+
+        # 2. Standard disclaimer never triggers L1 false positive
+        self.assertTrue(check_treatment_gate_l1(MEDICAL_SCOPE_DISCLAIMER)["passed"])
+
+        cfg = LLMConfig(api_key="sk-test-fake", model="deepseek-flash", fallback_model="deepseek-v4-pro")
+
+        # 3. Symptom/complication query gets deterministic disclaimer fallback with 0 ungrounded numbers
+        def sym_mock(messages, config, **kwargs):
+            return {
+                "ok": True,
+                "mode": "live_llm",
+                "model": config.model,
+                "content": "脚麻的原因有很多，单靠血糖曲线没法判断具体原因，建议留意持续情况。",
+                "tool_calls": [],
+                "raw_message": {},
+                "input_tokens": 90,
+                "output_tokens": 40,
+                "latency_ms": 80.0,
+                "cost_cny": 0.0003,
+                "failover_used": False,
+            }
+
+        with patch("glycobridge.agent.qa_agent.call_chat_completion", side_effect=sym_mock):
+            res_sym = answer_user_query("最近脚麻是不是糖尿病足？", self.real_ana, llm_config=cfg)
+            self.assertEqual(res_sym["status"], "answered")
+            self.assertIn(MEDICAL_SCOPE_DISCLAIMER, res_sym["answer"])
+            self.assertTrue(check_faithfulness(res_sym["answer"], self.real_ana["numeric_whitelist"])["passed"])
+
+        # 4. Normal numeric query does not get unnecessary disclaimer
+        def normal_mock(messages, config, **kwargs):
+            return {
+                "ok": True,
+                "mode": "live_llm",
+                "model": config.model,
+                "content": "目前整体比较平稳，正常范围占比 99.4%。",
+                "tool_calls": [],
+                "raw_message": {},
+                "input_tokens": 80,
+                "output_tokens": 30,
+                "latency_ms": 80.0,
+                "cost_cny": 0.0003,
+                "failover_used": False,
+            }
+
+        with patch("glycobridge.agent.qa_agent.call_chat_completion", side_effect=normal_mock):
+            res_norm = answer_user_query("整体稳不稳？", self.real_ana, llm_config=cfg)
+            self.assertEqual(res_norm["status"], "answered")
+            self.assertNotIn(MEDICAL_SCOPE_DISCLAIMER, res_norm["answer"])
+
+        # 5. Completely off-topic query suppresses proactive_question and note_candidate, keeps follow_ups
+        def offtopic_mock(messages, config, **kwargs):
+            return {
+                "ok": True,
+                "mode": "live_llm",
+                "model": config.model,
+                "content": (
+                    "我专注动态血糖记录整理，不太擅长写请假条。我们可以回到最近的血糖波动情况看看。\n"
+                    "---QA_META---\n"
+                    '{"follow_ups":[],"proactive_question":{"text":"当时有心慌吗？",'
+                    '"options":[{"label":"有","reply":"有"},{"label":"没有","reply":"没有"}]},'
+                    '"note_candidate":"用户想写请假条"}'
+                ),
+                "tool_calls": [],
+                "raw_message": {},
+                "input_tokens": 90,
+                "output_tokens": 50,
+                "latency_ms": 80.0,
+                "cost_cny": 0.0004,
+                "failover_used": False,
+            }
+
+        with patch("glycobridge.agent.qa_agent.call_chat_completion", side_effect=offtopic_mock):
+            res_ot = answer_user_query("帮我写个请假条", self.real_ana, llm_config=cfg)
+            self.assertEqual(res_ot["status"], "answered")
+            self.assertIsNone(res_ot["proactive_question"])
+            self.assertIsNone(res_ot["note_candidate"])
+            self.assertEqual(len(res_ot["follow_ups"]), 2)
 
 
 if __name__ == "__main__":

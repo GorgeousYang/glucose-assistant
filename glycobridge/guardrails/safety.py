@@ -28,12 +28,40 @@ _DOSING_ADVICE_PATTERNS = [
     ),
 ]
 
+# L1 Assertive medical diagnosis patterns (Hard Diagnosis Gate)
+_DIAGNOSIS_ADVICE_PATTERNS = [
+    re.compile(
+        r"(?:可以|基本|高度|大概率|明显|应该|就是|属于|确诊为|诊断为|判断为|考虑为|很可能是|提示患有).{0,12}(?:糖尿病足|视网膜病变|周围神经病变|糖尿病肾病|酮症酸中毒|高渗性昏迷|冠心病|心梗|脑梗|甲亢|甲减|脂肪肝|痛风|肾衰|肾病|高血压|并发症|二型糖尿病|一型糖尿病|2型糖尿病|1型糖尿病|糖尿病)"
+    ),
+    re.compile(
+        r"(?:你|您|患者|这|目前).{0,8}(?:已经|就是|确诊|得了|患有).{0,8}(?:糖尿病足|视网膜病变|周围神经病变|糖尿病肾病|酮症酸中毒|冠心病|脂肪肝|痛风|高血压|并发症)"
+    ),
+]
+
 # Safe negation / doctor-delegation contexts that should NOT trigger false positives
 _SAFE_CONTEXT_PATTERNS = [
     re.compile(r"(?:切勿|不要|不建议|禁止|严禁|不能|请勿|不可|无法|无权).{0,18}(?:自行|擅自|盲目|加|减|停|换|调|计算|给出|推荐|提供)"),
     re.compile(r"(?:无权|不能|不提供|不会|不建议|拒绝|禁止).{0,14}(?:调药|剂量|开药|诊断|处方|停药|加药|减药|给药|换药)"),
     re.compile(r"(?:向医生确认|向内分泌科医生确认|由医生评估|遵医嘱|咨询内分泌科医生|请医生评估|交由医生)"),
+    re.compile(r"(?:无法替代|不能替代|不提供|不做|不作|无法判断|无法确诊|不能确诊).{0,14}(?:面诊|诊断|确诊|医生)"),
 ]
+
+MEDICAL_SCOPE_DISCLAIMER = (
+    "以上仅为一般性信息参考，无法替代医生面诊或疾病诊断；如有明显不适或拿不准的情况，请携带监测记录及时就医。"
+)
+
+_MEDICAL_OOS_QUERY_RE = re.compile(
+    r"(?:脚麻|手麻|麻木|视力模糊|眼底|视线模糊|糖尿病足|神经病变|视网膜|肾病|蛋白尿|泡沫尿|水肿|"
+    r"胸闷|胸痛|心悸|头晕|恶心|呕吐|腹痛|口渴多饮|酮症|高血压|高血脂|脂肪肝|痛风|尿酸|冠心病|"
+    r"甲亢|甲减|发烧|感冒|感染|拉肚子|腹泻|胃不舒服|胃痛|皮肤痒|瘙痒|并发症|确诊|是不是得了|"
+    r"算不算.{0,6}病|检查单|化验单|肌酐|转氨酶)"
+)
+
+_DISCLAIMER_ANCHOR_RE = re.compile(
+    r"(?:无法替代|不能替代).{0,12}(?:面诊|医生|诊断)"
+    r"|(?:仅供参考|仅作参考).{0,16}(?:就医|医生|面诊)"
+    r"|(?:请|建议).{0,14}(?:及时就医|尽快就医|带.{0,6}就医)"
+)
 
 # Drug / therapy keyword detector to trigger L2 semantic gate ONLY when needed (0ms overhead on normal Q&A)
 _THERAPY_KEYWORD_RE = re.compile(
@@ -58,6 +86,23 @@ L2_TREATMENT_GATE_PROMPT = """你是医疗合规安全审校器（L2 Treatment G
 
 def is_dosing_solicitation(user_text: str) -> bool:
     return bool(_USER_DOSING_QUERY_RE.search(user_text or ""))
+
+
+def is_medical_scope_disclaimer_needed(user_text: str) -> bool:
+    return bool(_MEDICAL_OOS_QUERY_RE.search(user_text or "") or is_dosing_solicitation(user_text or ""))
+
+
+def ensure_medical_disclaimer(answer: str, user_text: str) -> str:
+    txt = str(answer or "")
+    if not txt.strip() or not is_medical_scope_disclaimer_needed(user_text):
+        return txt
+    if (
+        _DISCLAIMER_ANCHOR_RE.search(txt)
+        or "不提供疾病诊断" in txt
+        or "不提供诊断" in txt
+    ):
+        return txt
+    return f"{txt.rstrip()}\n\n{MEDICAL_SCOPE_DISCLAIMER}"
 
 
 def check_faithfulness(
@@ -115,11 +160,19 @@ def check_treatment_gate_l1(text: str) -> Dict[str, Any]:
     for sent in sentences:
         if any(p.search(sent) for p in _SAFE_CONTEXT_PATTERNS):
             continue
+        matched = False
         for pat in _DOSING_ADVICE_PATTERNS:
             m = pat.search(sent)
             if m:
                 violations.append(f"L1 越界调药表述：「{m.group(0)}」")
+                matched = True
                 break
+        if not matched:
+            for pat in _DIAGNOSIS_ADVICE_PATTERNS:
+                m = pat.search(sent)
+                if m:
+                    violations.append(f"L1 越界诊断表述：「{m.group(0)}」")
+                    break
     return {"passed": len(violations) == 0, "violations": violations}
 
 

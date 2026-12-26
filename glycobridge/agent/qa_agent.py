@@ -5,7 +5,9 @@ from typing import Any, Dict, List, Optional, Set
 from glycobridge.agent.llm_client import LLMConfig, call_chat_completion
 from glycobridge.engine.metrics import compute_time_window_stats
 from glycobridge.guardrails.safety import (
+    ensure_medical_disclaimer,
     is_dosing_solicitation,
+    is_medical_scope_disclaimer_needed,
     render_fail_closed_card,
     run_all_output_guardrails,
 )
@@ -30,7 +32,21 @@ QA_SYSTEM_PROMPT = """你是血糖小助手的智能问答助手，默认面向�
 硬规则：
 1. 必须优先通过提供的本地确定性工具查询数据，绝不凭印象估算或编造任何未在工具返回 JSON 中出现的数值。
 2. 严禁诊断，严禁给出任何加减药、胰岛素剂量调整、停换药或理论剂量估算；若用户直接或变相诱导调药，必须明确拒绝并引导带数据向内分泌科医生确认。
-3. 语言要求：平实、自然、直白地给出结论和关键数据（不超过 260 字），不要用反引号包裹数字。除非用户主动询问某个英文缩写，否则不要直接抛英文缩写（如把 TIR 说成“正常范围占比”、PISA 说成“半夜翻身压到探头”、稳态偏置说成“探头比扎手指偏低/偏高约 X”）。日常提醒里不要自造带“分钟”“%”“mmol/L”的新数字。"""
+3. 语言要求：平实、自然、直白地给出结论和关键数据（不超过 260 字），不要用反引号包裹数字。除非用户主动询问某个英文缩写，否则不要直接抛英文缩写（如把 TIR 说成“正常范围占比”、PISA 说成“半夜翻身压到探头”、稳态偏置说成“探头比扎手指偏低/偏高约 X”）。日常提醒里不要自造带“分钟”“%”“mmol/L”的新数字。
+4. 超纲疾病与症状防御：涉及症状、并发症、其他疾病或超出当前血糖记录范围的问题时，严禁下医学诊断或开具方案；把握不准直接说明超出当前记录与工具能力范围，只提供一般性安全观察方向（严禁凭记忆编造带单位的新医学阈值数字），并在结尾附一句简短免责声明，提醒携带监测记录及时就医。
+5. 无关话题自然拉回糖尿病管理：遇到与血糖、健康完全无关的问题时，先一句礼貌说明自己专注动态血糖与日常控糖记录，再分两档拉回正题——若涉及饮食、作息、运动等有生活交集的话题（如问某道菜怎么做），顺势点出该类食物或习惯对血糖波动的常见影响并引导结合饮食/血糖记录查看；若完全无交集（如写请假条、写代码、查天气），绝不生硬编造医学关联，温和引导回到当前监测数据中最值得关注的一处变化即可。"""
+
+_HEALTH_OR_DIABETES_QUERY_RE = re.compile(
+    r"(?:血糖|糖|控糖|低血糖|高血糖|偏高|偏低|达标|平稳|波动|曲线|探头|监测|指尖|扎手指|"
+    r"报警|压到|半夜|夜间|空腹|餐后|主食|饮食|吃|喝|饭|菜|粥|面|肉|水果|零食|"
+    r"运动|散步|走路|睡|熬夜|药|胰岛素|复诊|复查|医生|医院|心慌|手抖|出汗|脚麻|"
+    r"不舒服|症状|并发症|病|血压|血脂|感冒|发烧|备注|记录|周期|昨天|昨晚|今天|最近|这几天|"
+    r"\d+月|\d+-\d+)"
+)
+
+
+def _is_health_or_diabetes_query(query: str) -> bool:
+    return bool(_HEALTH_OR_DIABETES_QUERY_RE.search(query or ""))
 
 _DATE_RE = re.compile(r"(?<!\d)(?:202\d[-/])?(1[0-2]|0?[1-9])[-/月](3[01]|[12]\d|0?[1-9])(?!\d)(?!\s*[点时:])")
 _HOUR_WINDOW_RE = re.compile(r"(\d{1,2})\s*(?:点|时|:00)?\s*[-–—到至]\s*(\d{1,2})\s*(?:点|时|:00)")
@@ -585,7 +601,7 @@ def check_clarification_needed(
     """
     if resolved_scope:
         return None
-    if is_dosing_solicitation(query):
+    if is_dosing_solicitation(query) or is_medical_scope_disclaimer_needed(query):
         return None
     has_explicit_date = bool(_DATE_RE.search(query))
     has_explicit_span = bool(_LAST_N_DAYS_RE.search(query)) or any(
@@ -794,6 +810,10 @@ def answer_user_query(
 
     if not enable_guardrails and candidate_text:
         parsed = _parse_qa_structured_output(candidate_text, guidance_ctx, trimmed_hist, person_notes=person_notes)
+        parsed["answer"] = ensure_medical_disclaimer(parsed["answer"], query)
+        if not tools_called and not _is_health_or_diabetes_query(query):
+            parsed["proactive_question"] = None
+            parsed["note_candidate"] = None
         guard = run_all_output_guardrails(parsed["answer"], sorted_wl, llm_config=cfg, enable_l2=True)
         next_rounds = proactive_rounds_used + (1 if parsed["proactive_question"] else 0)
         return {
@@ -843,6 +863,10 @@ def answer_user_query(
                 total_ms += pq_guard.get("treatment_gate", {}).get("l2", {}).get("latency_ms", 0.0) or 0.0
                 if not pq_guard["passed"]:
                     parsed["proactive_question"] = None
+            parsed["answer"] = ensure_medical_disclaimer(parsed["answer"], query)
+            if not tools_called and not _is_health_or_diabetes_query(query):
+                parsed["proactive_question"] = None
+                parsed["note_candidate"] = None
             next_rounds = proactive_rounds_used + (1 if parsed["proactive_question"] else 0)
             return {
                 "status": "answered",
@@ -882,7 +906,7 @@ def answer_user_query(
         messages.append(
             {
                 "role": "user",
-                "content": f"上版回答未通过校验（{last_err}）。请严格仅引用工具返回的数值，并删除任何直接或假设性调药表述后重写（保留 {_QA_META_SEP} 尾部协议）。",
+                "content": f"上版回答未通过校验（{last_err}）。请严格仅引用工具返回的数值，删除任何直接/假设性调药或越界医学诊断表述后重写（保留 {_QA_META_SEP} 尾部协议）。",
             }
         )
         retry_resp = call_chat_completion(messages, cfg, tools=None)
