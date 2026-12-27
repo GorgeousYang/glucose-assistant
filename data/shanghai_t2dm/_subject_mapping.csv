@@ -1,0 +1,20 @@
+original_name,new_name,dataset
+Subject 15.csv,P1.csv,AZT1D
+Subject 23.csv,P2.csv,AZT1D
+Subject 21.csv,P3.csv,AZT1D
+Subject 20.csv,P4.csv,AZT1D
+Subject 7.csv,P5.csv,AZT1D
+Subject 19.csv,P6.csv,AZT1D
+Subject 5.csv,P7.csv,AZT1D
+Subject 13.csv,P8.csv,AZT1D
+Subject 6.csv,P9.csv,AZT1D
+Subject 11.csv,P10.csv,AZT1D
+Subject 4.csv,P11.csv,AZT1D
+2069.csv,P12.csv,ShanghaiT2DM
+2014.csv,P13.csv,ShanghaiT2DM
+2017.csv,P14.csv,ShanghaiT2DM
+2015.csv,P15.csv,ShanghaiT2DM
+2078.csv,P16.csv,ShanghaiT2DM
+2001.csv,P17.csv,ShanghaiT2DM
+2055.csv,P18.csv,ShanghaiT2DM
+2074.csv,P19.csv,ShanghaiT2DM
